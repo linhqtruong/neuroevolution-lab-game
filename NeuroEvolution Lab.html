@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>NeuroEvolution Lab</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#070b14;--panel:#0d1524;--panel2:#111c31;--line:#1e3355;--txt:#e6eefc;--mut:#8ea6c8;--acc:#22d3ee;--acc2:#a78bfa;--gold:#fbbf24;--bad:#fb7185;--ok:#34d399}
+html,body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;min-height:100%}
+header{padding:14px 18px 8px;display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;justify-content:space-between}
+h1{font-size:26px;letter-spacing:.5px}h1 span{color:var(--acc)}
+.sub{color:var(--mut);font-size:13px;max-width:720px;line-height:1.45}
+.wrap{max-width:1320px;margin:0 auto;padding:8px 14px 22px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+button,select{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:9px 13px;font-size:14px;cursor:pointer}
+button:hover,button.on{border-color:var(--acc);color:var(--acc)}
+button.primary{background:#0e7490;border-color:var(--acc);color:#fff}
+.layout{display:grid;grid-template-columns:1fr 330px;gap:14px}
+@media(max-width:900px){.layout{grid-template-columns:1fr}}
+.stage{background:#050914;border:1px solid var(--line);border-radius:14px;overflow:hidden;position:relative}
+canvas{display:block;width:100%;height:auto;touch-action:none}
+#game{background:#050914}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:13px}
+.panel h2{font-size:14px;letter-spacing:1.2px;text-transform:uppercase;color:var(--acc);margin-bottom:9px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.stat{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px}
+.stat b{display:block;font-size:20px}.stat small{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.6px}
+.note{color:var(--mut);font-size:12.5px;line-height:1.55;margin-top:9px}
+.kbd{background:#1e293b;border:1px solid #334155;border-bottom-width:2px;border-radius:5px;padding:1px 6px;font-size:12px}
+footer{color:var(--mut);font-size:12px;text-align:center;padding:8px;line-height:1.6}
+.badge{display:inline-block;background:#164e63;color:#a5f3fc;border-radius:999px;padding:2px 9px;font-size:11px;margin-left:6px;vertical-align:middle}
+</style></head><body>
+<header><div><h1>NEURO<span>EVOLUTION</span> LAB <span class="badge">ATTRACT MODE · LIVE GA</span></h1>
+<p class="sub">A population of <b>120 neural-network pilots</b> learns to fly — live. No training data, no backpropagation: tournament selection, uniform crossover and Gaussian mutation evolve better pilots every generation.</p></div>
+<div class="sub" id="recordLine">Records load from this device…</div></header>
+<div class="wrap">
+<div class="controls">
+<button id="modeBtn" class="primary">▶ Manual Play — challenge the best pilot</button>
+<button id="pauseBtn">⏸ Pause</button>
+<button id="speedBtn">Speed: 1×</button>
+<button id="soundBtn">🔊 Sound On</button>
+<button id="resetBtn">↺ Reset Evolution</button>
+<button id="fsBtn">⛶ Fullscreen</button>
+<select id="popSel" aria-label="Population"><option value="60">Population 60</option><option value="120" selected>Population 120</option><option value="180">Population 180</option></select>
+</div>
+<div class="layout">
+<div class="stage"><canvas id="game" width="960" height="540" aria-label="Game canvas"></canvas></div>
+<aside>
+<div class="panel"><h2>Evolution</h2><div class="stats">
+<div class="stat"><small>Generation</small><b id="stGen">1</b></div>
+<div class="stat"><small>Alive</small><b id="stAlive">120</b></div>
+<div class="stat"><small>Best this gen</small><b id="stBest">0</b></div>
+<div class="stat"><small>All-time best</small><b id="stAll">0</b></div>
+<div class="stat"><small>Gates (best)</small><b id="stGates">0</b></div>
+<div class="stat"><small>FPS / Active</small><b id="stFps">—</b></div>
+</div>
+<h2>Best fitness per generation</h2><canvas id="graph" width="300" height="150" style="background:#050914;border-radius:9px"></canvas>
+<p class="note" id="trimNote">Adaptive trim: if FPS falls, the weakest pilots are culled mid-generation so weak devices stay smooth.</p></div>
+<div class="panel" style="margin-top:14px"><h2>Best pilot — brain (live)</h2>
+<canvas id="brain" width="300" height="250" style="background:#050914;border-radius:9px"></canvas>
+<p class="note">Inputs: altitude · velocity · distance to gate · gap offset · gap size &nbsp;→&nbsp; 8 hidden units &nbsp;→&nbsp; flap decision. Line width = |weight|, cyan = positive, magenta = negative; node glow = activation.</p></div>
+<div class="panel" style="margin-top:14px"><h2>How to play</h2>
+<p class="note"><b>Goal:</b> there is no hand-written pilot — a genetic algorithm has to <i>discover</i> flying. In watch mode your job is to run the lab: evolve a flock that threads the gates farther and farther. In manual mode the goal flips: out-fly the evolved champion.</p>
+<p class="note"><b>Watch mode (the AI):</b> evolution runs automatically from page load. Each pilot is a 5→8→1 neural network that sees altitude, velocity, distance to the next gate, the gap's offset and its size — and decides when to flap. When the whole flock has crashed, the next generation is bred from the best: tournament selection (k=3), uniform crossover, Gaussian mutation, and the top 2 copied unchanged (elitism). Watch the fitness graph climb — and the brain panel above shows the current best pilot thinking, live.</p>
+<p class="note"><b>Scoring — fitness:</b> <i>distance × 0.05 + 1,000 per gate</i>. Distance keeps early generations honest; gates dominate once the flock learns. All-time best fitness and generation are saved on this device.</p>
+<p class="note"><b>Threats:</b> the gates themselves, the ground, and the ceiling — one touch ends a pilot's run. The gold pilot is the current leader; when it dies the screen shakes.</p>
+<p class="note"><b>Manual mode:</b> <span class="kbd">Space</span> / <span class="kbd">↑</span> / <span class="kbd">W</span>, tap, or click to flap. You fly white; the champion — replayed from its actual evolved genome — flies gold beside you as a ghost rival. Beat its gate count; your manual best is saved too. Crash? Tap or press Space to retry instantly.</p>
+<p class="note"><b>Lab controls:</b> Speed cycles 1× → 2× → 4× (more physics steps per frame, evolution in fast-forward). Population selector: 60 / 120 / 180 pilots. Reset Evolution re-seeds from scratch. If FPS sags, the weakest pilots are culled mid-generation (floor of 30) so the lab stays smooth.<br><span class="kbd">P</span> pause · <span class="kbd">M</span> mute · <span class="kbd">F</span> fullscreen</p>
+<p class="note"><b>Tips:</b> (1) Run at 4× to fast-forward the clumsy early generations — competence usually emerges fast, then plateaus before the next jump. (2) Stuck on a long plateau? A bigger population explores more genomes per generation. (3) In manual mode, shadow the gold ghost's line through a gate — it's showing you the timing the algorithm discovered.</p></div>
+</aside></div>
+<footer>Vanilla JS + Canvas · Feed-forward neural networks · Genetic algorithm · Zero external requests · Records saved locally on this device only.</footer>
+</div>
+<script>
+"use strict";
+// === CORE START ===
+function randn(){let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+function sigmoid(x){return 1/(1+Math.exp(-x));}
+function computeFitness(distance,gates){if(!isFinite(distance)||!isFinite(gates))return 0;return Math.max(0,distance*0.05+gates*1000);}
+class NeuralNetwork{
+ constructor(inputN=5,hiddenN=8,outputN=1){
+  this.sizes=[inputN,hiddenN,outputN];
+  this.wIH=Array.from({length:hiddenN},()=>Array.from({length:inputN},()=>randn()*0.9));
+  this.bH=Array.from({length:hiddenN},()=>randn()*0.5);
+  this.wHO=Array.from({length:outputN},()=>Array.from({length:hiddenN},()=>randn()*0.9));
+  this.bO=Array.from({length:outputN},()=>randn()*0.5);
+  this.lastHidden=[];this.lastOutput=[];this.lastInput=[];
+ }
+ forward(inputs){
+  this.lastInput=inputs.slice();
+  const h=this.wIH.map((row,i)=>sigmoid(this.bH[i]+row.reduce((s,w,j)=>s+w*inputs[j],0)));
+  const o=this.wHO.map((row,i)=>sigmoid(this.bO[i]+row.reduce((s,w,j)=>s+w*h[j],0)));
+  this.lastHidden=h;this.lastOutput=o;return o;
+ }
+ copy(){const n=new NeuralNetwork(this.sizes[0],this.sizes[1],this.sizes[2]);n.wIH=this.wIH.map(r=>r.slice());n.bH=this.bH.slice();n.wHO=this.wHO.map(r=>r.slice());n.bO=this.bO.slice();return n;}
+ static crossover(a,b){
+  const n=a.copy();
+  const pick=(x,y)=>Math.random()<0.5?x:y;
+  n.wIH=a.wIH.map((r,i)=>r.map((w,j)=>pick(w,b.wIH[i][j])));
+  n.bH=a.bH.map((w,i)=>pick(w,b.bH[i]));
+  n.wHO=a.wHO.map((r,i)=>r.map((w,j)=>pick(w,b.wHO[i][j])));
+  n.bO=a.bO.map((w,i)=>pick(w,b.bO[i]));
+  return n;
+ }
+ mutate(rate=0.12,scale=0.35){
+  const m=v=>Math.random()<rate?v+randn()*scale:v;
+  this.wIH=this.wIH.map(r=>r.map(m));this.bH=this.bH.map(m);this.wHO=this.wHO.map(r=>r.map(m));this.bO=this.bO.map(m);return this;
+ }
+ weightCount(){return this.wIH.flat().length+this.bH.length+this.wHO.flat().length+this.bO.length;}
+}
+function tournamentSelect(population,fitnesses,k=3){
+ let best=-1,bestF=-Infinity;
+ for(let i=0;i<k;i++){const idx=Math.floor(Math.random()*population.length);if(fitnesses[idx]>bestF){bestF=fitnesses[idx];best=idx;}}
+ return population[best];
+}
+function createNextGeneration(population,fitnesses,mutationRate=0.12){
+ const n=population.length;
+ const order=population.map((p,i)=>i).sort((a,b)=>fitnesses[b]-fitnesses[a]);
+ const next=[];
+ const eliteCount=Math.min(2,n);
+ for(let e=0;e<eliteCount;e++)next.push(population[order[e]].copy());
+ while(next.length<n){
+  const p1=tournamentSelect(population,fitnesses),p2=tournamentSelect(population,fitnesses);
+  const child=NeuralNetwork.crossover(p1,p2);child.mutate(mutationRate,0.35);next.push(child);
+ }
+ return next;
+}
+// === CORE END ===
+
+// ---------- Game ----------
+const W=960,H=540,GROUND=58,PIPE_W=78,GAP=168,SPACING=305,GRAV=0.45,FLAP=-8.6,SPEED=3.1;
+const cv=document.getElementById('game'),ctx=cv.getContext('2d');
+const gcv=document.getElementById('graph'),gctx=gcv.getContext('2d');
+const bcv=document.getElementById('brain'),bctx=bcv.getContext('2d');
+const $=id=>document.getElementById(id);
+let mode='ai',paused=false,muted=false,speed=1,frame=0,shake=0,worldX=0;
+let generation=1,allBest=+(localStorage.getItem('nel_bestFitness')||0),bestGenStored=+(localStorage.getItem('nel_bestGen')||0),manualBest=+(localStorage.getItem('nel_manualBest')||0);
+let history=[],particles=[],pipes=[],popSize=120,activeLimit=120,fpsAvg=60,lowFpsTime=0;
+let audioCtx=null;
+function beep(f,d=0.06,type='sine',g=0.05){if(muted)return;try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),gn=audioCtx.createGain();o.type=type;o.frequency.value=f;gn.gain.value=g;o.connect(gn);gn.connect(audioCtx.destination);o.start();gn.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+d);o.stop(audioCtx.currentTime+d);}catch(e){}}
+function newPipe(x){return{x,gapY:90+Math.random()*(H-GROUND-190)+70,passed:new Set()};}
+function resetWorld(){pipes=[newPipe(W+80),newPipe(W+80+SPACING),newPipe(W+80+SPACING*2),newPipe(W+80+SPACING*3)];worldX=0;}
+class Pilot{
+ constructor(brain){this.brain=brain||new NeuralNetwork(5,8,1);this.reset();}
+ reset(){this.y=H/2;this.vy=0;this.alive=true;this.dist=0;this.gates=0;this.hue=190+Math.random()*90;}
+ step(pipe){
+  if(!this.alive)return;
+  const dx=pipe?pipe.x-140:W, gapC=pipe?pipe.gapY:H/2;
+  const inp=[this.y/H,Math.max(-1,Math.min(1,this.vy/10)),Math.max(0,Math.min(1,dx/W)),(gapC-this.y)/H,GAP/H];
+  const out=this.brain.forward(inp);
+  if(out[0]>0.5)this.vy=FLAP;
+  this.vy+=GRAV;this.y+=this.vy;this.dist+=SPEED;
+ }
+ get fitness(){return computeFitness(this.dist,this.gates);}
+}
+let pilots=[];
+function spawnPop(brains){pilots=(brains||Array.from({length:popSize},()=>new NeuralNetwork(5,8,1))).map(b=>new Pilot(b));activeLimit=pilots.length;resetWorld();}
+function nextGen(){
+ const fits=pilots.map(p=>p.fitness);const best=Math.max(...fits);
+ history.push(best);if(history.length>120)history.shift();
+ if(best>allBest){allBest=best;bestGenStored=generation;localStorage.setItem('nel_bestFitness',String(Math.round(allBest)));localStorage.setItem('nel_bestGen',String(bestGenStored));}
+ const brains=createNextGeneration(pilots.map(p=>p.brain),fits,0.12);
+ generation++;beep(520,0.08,'triangle',0.04);
+ spawnPop(brains);drawGraph();updateRecords();
+}
+function burst(x,y,c,n=14){for(let i=0;i<n;i++)particles.push({x,y,vx:(Math.random()-0.5)*6,vy:(Math.random()-0.7)*6,life:1,c,r:2+Math.random()*3});}
+function nextPipeFor(){return pipes.find(p=>p.x+PIPE_W>=120)||pipes[0];}
+// Manual
+let player=null,ghost=null,manualScore=0,manualOver=false;
+function startManual(){
+ mode='ai'===mode?'manual':'ai';
+ if(mode==='manual'){
+  const bestBrain=pilots.length?pilots.reduce((a,b)=>a.fitness>b.fitness?a:b).brain:new NeuralNetwork(5,8,1);
+  resetWorld();player={y:H/2,vy:0,alive:true,gates:0};ghost=new Pilot(bestBrain.copy());ghost.y=H/2-30;manualScore=0;manualOver=false;
+  $('modeBtn').textContent='🤖 Back to Evolution Watch';
+ }else{$('modeBtn').textContent='▶ Manual Play — challenge the best pilot';if(!pilots.some(p=>p.alive))nextGen();}
+}
+function flapManual(){if(mode==='manual'&&player&&player.alive){player.vy=FLAP;beep(660,0.05,'square',0.03);}else if(mode==='manual'&&manualOver){startManual();startManual();/*toggle back then in*/ mode='manual';const bb=pilots.reduce((a,b)=>a.fitness>b.fitness?a:b).brain;resetWorld();player={y:H/2,vy:0,alive:true,gates:0};ghost=new Pilot(bb.copy());manualOver=false;}}
+function physicsStep(){
+ frame++;worldX+=SPEED;
+ for(const p of pipes)p.x-=SPEED;
+ if(pipes[0].x<-PIPE_W-10){pipes.shift();pipes.push(newPipe(pipes[pipes.length-1].x+SPACING));}
+ const pipe=nextPipeFor();
+ if(mode==='ai'){
+  let alive=0,bestFit=0;
+  for(const pl of pilots){
+   if(!pl.alive)continue;
+   pl.step(pipe);
+   // gate pass / collision
+   if(pipe&&pipe.x+PIPE_W<140&&!pipe.passed.has(pl)){pipe.passed.add(pl);pl.gates++;burst(150,pl.y,'#34d399',6);}
+   const hitPipe=pipe&&Math.abs(pipe.x+PIPE_W/2-140)<(PIPE_W/2+11)&&Math.abs(pl.y-pipe.gapY)>GAP/2-11;
+   if(pl.y<10||pl.y>H-GROUND-8||hitPipe){pl.alive=false;burst(140,pl.y,'#fb7185',10);if(pl.fitness>=bestFit)shake=Math.min(10,shake+3);}
+   else alive++;
+   bestFit=Math.max(bestFit,pl.fitness);
+  }
+  // particles update
+  stepParticles();
+  if(alive===0&&!window.__genPending){window.__genPending=true;setTimeout(()=>{window.__genPending=false;if(mode==='ai'&&!pilots.some(p=>p.alive))nextGen();},350);}
+  // adaptive trim check handled in loop
+ }else{
+  // manual + ghost
+  if(ghost&&ghost.alive){ghost.step(pipe);if(pipe&&pipe.x+PIPE_W<140&&!pipe.passed.has(ghost)){pipe.passed.add(ghost);ghost.gates++;}const hp=pipe&&Math.abs(pipe.x+PIPE_W/2-140)<(PIPE_W/2+11)&&Math.abs(ghost.y-pipe.gapY)>GAP/2-11;if(ghost.y<10||ghost.y>H-GROUND-8||hp){ghost.alive=false;burst(140,ghost.y,'#fbbf24',14);shake=8;}}
+  if(player&&player.alive){
+   player.vy+=GRAV;player.y+=player.vy;
+   if(pipe&&pipe.x+PIPE_W<140&&!pipe.passed.has('me')){pipe.passed.add('me');manualScore++;player.gates=manualScore;burst(150,player.y,'#22d3ee',10);beep(880,0.06,'sine',0.05);}
+   const hp=pipe&&Math.abs(pipe.x+PIPE_W/2-140)<(PIPE_W/2+11)&&Math.abs(player.y-pipe.gapY)>GAP/2-11;
+   if(player.y<10||player.y>H-GROUND-8||hp){player.alive=false;manualOver=true;shake=12;burst(140,player.y,'#ffffff',22);beep(160,0.25,'sawtooth',0.06);
+    if(manualScore>manualBest){manualBest=manualScore;localStorage.setItem('nel_manualBest',String(manualBest));}updateRecords();}
+  }
+  stepParticles();
+ }
+}
+function stepParticles(){for(const q of particles){q.x+=q.vx;q.y+=q.vy;q.vy+=0.12;q.life-=0.03;}particles=particles.filter(q=>q.life>0);}
+function drawBird(x,y,color,r,angle){
+ ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.shadowColor=color;ctx.shadowBlur=14;
+ ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(0,0,r+4,r-2,0,0,7);ctx.fill();
+ ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(5,-3,3.4,0,7);ctx.fill();ctx.fillStyle='#0f172a';ctx.beginPath();ctx.arc(6,-3,1.6,0,7);ctx.fill();
+ ctx.fillStyle='#fbbf24';ctx.beginPath();ctx.moveTo(r+2,0);ctx.lineTo(r+9,2);ctx.lineTo(r+2,4);ctx.fill();
+ ctx.fillStyle='rgba(255,255,255,.75)';const w=Math.sin(frame*0.6)*4;ctx.beginPath();ctx.ellipse(-5,2,7,3+w*0.3,-0.5,0,7);ctx.fill();ctx.restore();
+}
+function draw(){
+ ctx.save();ctx.clearRect(0,0,W,H);
+ if(shake>0){ctx.translate((Math.random()-0.5)*shake,(Math.random()-0.5)*shake);shake*=0.86;if(shake<0.4)shake=0;}
+ const grd=ctx.createLinearGradient(0,0,0,H);grd.addColorStop(0,'#071426');grd.addColorStop(0.7,'#0a1f35');grd.addColorStop(1,'#071426');ctx.fillStyle=grd;ctx.fillRect(-20,-20,W+40,H+40);
+ // stars / parallax hills
+ ctx.fillStyle='rgba(255,255,255,.55)';for(let i=0;i<60;i++){const x=((i*173-worldX*0.2)%W+W)%W,y=(i*97)%300;ctx.fillRect(x,y,2,2);}
+ ctx.fillStyle='#0e2a44';ctx.beginPath();ctx.moveTo(0,H-GROUND);for(let x=0;x<=W;x+=40){ctx.lineTo(x,H-GROUND-28-Math.sin((x+worldX*0.4)*0.01)*18);}ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+ // pipes / gates
+ for(const p of pipes){
+  ctx.fillStyle='#134e4a';ctx.strokeStyle='#2dd4bf';ctx.lineWidth=2;ctx.shadowColor='#2dd4bf';ctx.shadowBlur=8;
+  const topH=p.gapY-GAP/2,botY=p.gapY+GAP/2;
+  ctx.fillRect(p.x,0,PIPE_W,topH);ctx.strokeRect(p.x,0,PIPE_W,topH);
+  ctx.fillRect(p.x,botY,PIPE_W,H-GROUND-botY);ctx.strokeRect(p.x,botY,PIPE_W,H-GROUND-botY);
+  ctx.shadowBlur=0;ctx.fillStyle='#fbbf24';ctx.fillRect(p.x-3,topH-14,PIPE_W+6,14);ctx.fillRect(p.x-3,botY,PIPE_W+6,14);
+ }
+ ctx.fillStyle='#111827';ctx.fillRect(-20,H-GROUND,W+40,GROUND);ctx.fillStyle='#22d3ee';ctx.fillRect(-20,H-GROUND,W+40,3);
+ // particles
+ for(const q of particles){ctx.globalAlpha=Math.max(0,q.life);ctx.fillStyle=q.c;ctx.beginPath();ctx.arc(q.x,q.y,q.r,0,7);ctx.fill();}ctx.globalAlpha=1;
+ if(mode==='ai'){
+  const sorted=[...pilots].sort((a,b)=>b.fitness-a.fitness);const best=sorted[0];
+  for(const pl of pilots){if(!pl.alive)continue;const isBest=pl===best;drawBird(140,pl.y,isBest?'#fbbf24':`hsla(${pl.hue},85%,65%,0.55)`,isBest?13:9,Math.max(-0.4,Math.min(0.7,pl.vy*0.06)));}
+  ctx.fillStyle='rgba(230,238,252,.9)';ctx.font='700 20px system-ui';ctx.fillText(mode==='ai'?`Generation ${generation} — ${pilots.filter(p=>p.alive).length} alive`:'',18,32);
+ }else{
+  if(ghost&&ghost.alive)drawBird(140,ghost.y,'rgba(251,191,36,.85)',12,Math.max(-0.4,Math.min(0.7,ghost.vy*0.06)));
+  if(player)drawBird(165,player.y,player.alive?'#ffffff':'#fb7185',13,Math.max(-0.4,Math.min(0.7,player.vy*0.06)));
+  ctx.fillStyle='#fff';ctx.font='700 22px system-ui';ctx.fillText(`You: ${manualScore} gates   Ghost champion: ${ghost?ghost.gates:0}`,18,32);
+  if(manualOver){ctx.fillStyle='rgba(5,9,20,.72)';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font='800 38px system-ui';ctx.textAlign='center';ctx.fillText('CRASHED — '+manualScore+' gates',W/2,H/2-10);ctx.font='18px system-ui';ctx.fillText('Tap / Space to try again · Best: '+manualBest,W/2,H/2+26);ctx.textAlign='left';}
+  ctx.font='13px system-ui';ctx.fillStyle='#fbbf24';ctx.fillText('GOLD = evolved champion ghost',18,56);ctx.fillStyle='#fff';ctx.fillText('WHITE = you',18,74);
+ }
+ ctx.restore();
+}
+function drawGraph(){
+ gctx.clearRect(0,0,300,150);gctx.fillStyle='#050914';gctx.fillRect(0,0,300,150);
+ if(history.length<2){gctx.fillStyle='#8ea6c8';gctx.font='12px system-ui';gctx.fillText('Collecting generations…',12,75);return;}
+ const max=Math.max(...history)*1.1||1;gctx.strokeStyle='#22d3ee';gctx.lineWidth=2;gctx.shadowColor='#22d3ee';gctx.shadowBlur=6;gctx.beginPath();
+ history.forEach((v,i)=>{const x=8+i*(284/Math.max(1,history.length-1)),y=140-(v/max)*125;i?gctx.lineTo(x,y):gctx.moveTo(x,y);});gctx.stroke();gctx.shadowBlur=0;
+ gctx.fillStyle='#8ea6c8';gctx.font='11px system-ui';gctx.fillText('max '+Math.round(max/1.1),8,14);
+}
+function drawBrain(){
+ bctx.clearRect(0,0,300,250);
+ const best=mode==='manual'&&ghost?ghost:(pilots.length?pilots.reduce((a,b)=>(a.alive&&(!b.alive||a.fitness>=b.fitness))?a:b,pilots[0]):null);
+ if(!best||!best.brain){bctx.fillStyle='#8ea6c8';bctx.fillText('No pilot yet',12,30);return;}
+ const nn=best.brain;const layers=[nn.lastInput.length?nn.lastInput:[0,0,0,0,0],nn.lastHidden,nn.lastOutput];
+ const xs=[42,150,258];
+ const pos=layers.map((layer,li)=>layer.map((_,i)=>({x:xs[li],y:30+ i*(190/Math.max(1,layer.length-1||1)) + (layer.length===1?85:0)})));
+ const drawW=(a,b,w)=>{bctx.strokeStyle=w>=0?'rgba(34,211,238,.7)':'rgba(232,121,249,.7)';bctx.lineWidth=Math.min(4,Math.abs(w)*2.5+0.4);bctx.beginPath();bctx.moveTo(a.x,a.y);bctx.lineTo(b.x,b.y);bctx.stroke();};
+ nn.wIH.forEach((r,i)=>r.forEach((w,j)=>drawW(pos[0][j],pos[1][i],w)));
+ nn.wHO.forEach((r,i)=>r.forEach((w,j)=>drawW(pos[1][j],pos[2][i],w)));
+ layers.forEach((layer,li)=>layer.forEach((v,i)=>{const p=pos[li][i];bctx.fillStyle=`rgba(34,211,238,${0.25+Math.abs(v||0)*0.75})`;bctx.shadowColor='#22d3ee';bctx.shadowBlur=10*Math.abs(v||0);bctx.beginPath();bctx.arc(p.x,p.y,li===1?11:13,0,7);bctx.fill();bctx.shadowBlur=0;bctx.fillStyle='#fff';bctx.font='9px system-ui';bctx.textAlign='center';bctx.fillText((v||0).toFixed(1),p.x,p.y+3);}));
+ bctx.textAlign='left';
+}
+function updateRecords(){$('recordLine').innerHTML=`🏆 All-time best fitness <b>${Math.round(allBest)}</b> (Gen ${bestGenStored||'—'}) · Manual best <b>${manualBest}</b> gates`;}
+function updateStats(){
+ const alive=pilots.filter(p=>p.alive).length;const best=pilots.length?Math.max(...pilots.map(p=>p.fitness)):0;const gates=pilots.length?Math.max(...pilots.map(p=>p.gates)):0;
+ $('stGen').textContent=generation;$('stAlive').textContent=mode==='manual'?'MANUAL':alive;$('stBest').textContent=Math.round(best);$('stAll').textContent=Math.round(Math.max(allBest,best));$('stGates').textContent=gates;$('stFps').textContent=Math.round(fpsAvg)+' / '+activeLimit;
+}
+let lastT=performance.now(),acc=0;
+function loop(t){
+ requestAnimationFrame(loop);
+ let dt=t-lastT;lastT=t;if(dt>100)dt=100;
+ const fps=1000/Math.max(1,dt);fpsAvg=fpsAvg*0.95+fps*0.05;
+ if(fpsAvg<42&&pilots.length>30){lowFpsTime+=dt;if(lowFpsTime>2000){ // adaptive trim
+   const alivePilots=pilots.filter(p=>p.alive).sort((a,b)=>a.fitness-b.fitness);
+   const cull=Math.min(20,Math.max(0,alivePilots.length-30));
+   for(let i=0;i<cull;i++)alivePilots[i].alive=false;
+   activeLimit=Math.max(30,pilots.filter(p=>p.alive).length);lowFpsTime=0;$('trimNote').textContent=`Adaptive trim active: culled ${cull} weakest pilots to protect frame rate. Active now ${activeLimit}.`;
+ }}else lowFpsTime=Math.max(0,lowFpsTime-dt*0.5);
+ if(!paused){for(let s=0;s<speed;s++)physicsStep();}
+ draw();drawBrain();
+ if(frame%12===0)updateStats();
+}
+function resetEvolution(){generation=1;history=[];allBest=allBest;spawnPop();drawGraph();}
+// Controls
+$('modeBtn').onclick=startManual;
+$('pauseBtn').onclick=()=>{paused=!paused;$('pauseBtn').textContent=paused?'▶ Resume':'⏸ Pause';};
+$('speedBtn').onclick=()=>{speed=speed===1?2:speed===2?4:1;$('speedBtn').textContent='Speed: '+speed+'×';};
+$('soundBtn').onclick=()=>{muted=!muted;$('soundBtn').textContent=muted?'🔇 Muted':'🔊 Sound On';};
+$('resetBtn').onclick=resetEvolution;
+$('fsBtn').onclick=()=>{const el=document.querySelector('.stage');if(document.fullscreenElement)document.exitFullscreen();else if(el.requestFullscreen)el.requestFullscreen();};
+$('popSel').onchange=e=>{popSize=+e.target.value;resetEvolution();};
+window.addEventListener('keydown',e=>{
+ if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW'){e.preventDefault();if(mode==='manual')flapManual();}
+ if(e.code==='KeyP')$('pauseBtn').click();if(e.code==='KeyM')$('soundBtn').click();if(e.code==='KeyF')$('fsBtn').click();
+});
+cv.addEventListener('pointerdown',e=>{e.preventDefault();if(mode==='manual')flapManual();});
+spawnPop();drawGraph();updateRecords();updateStats();requestAnimationFrame(loop);
+</script></body></html>
